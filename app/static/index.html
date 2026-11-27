@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BharatVoice Ledger</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div class="badge">Local MVP &bull; Free &amp; Offline-First</div>
+      <h1>BharatVoice Ledger</h1>
+      <p class="subtitle">
+        Voice-first shopkeeper khata for Telugu-English mixed transactions.
+      </p>
+    </header>
+
+    <section class="card" aria-labelledby="status-heading">
+      <div class="card-row">
+        <div>
+          <h2 id="status-heading">System Status</h2>
+          <p id="health-text" class="muted">Checking backend connection...</p>
+        </div>
+        <span id="health-pill" class="pill pill-pending">Checking</span>
+      </div>
+      <div class="actions">
+        <button id="refresh-health" type="button" class="btn-secondary">
+          Check /health
+        </button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="milestone-heading">
+      <h2 id="milestone-heading">Milestone 1 Ready</h2>
+      <p class="muted">
+        The FastAPI backend, static home screen, and health endpoint are running.
+        Voice recording, local transcription, and SQLite ledger will be added in
+        the next milestones.
+      </p>
+      <div class="example-box">
+        <span class="example-label">Example command (coming soon):</span>
+        <code>"Ramesh ki account mein 500 rupees udhaar add cheyyi."</code>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
