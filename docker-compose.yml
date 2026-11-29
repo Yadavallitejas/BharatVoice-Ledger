@@ -4,11 +4,12 @@ services:
     ports:
       - "${PORT:-8000}:8000"
     environment:
-      HOST: 0.0.0.0
-      PORT: "8000"
-      WHISPER_MODEL: ${WHISPER_MODEL:-small}
-      ASR_COMPARE_ENABLED: ${ASR_COMPARE_ENABLED:-false}
-      INDICCONFORMER_CHECKPOINT: ${INDICCONFORMER_CHECKPOINT:-/app/models/indicconformer_stt_te_hybrid_rnnt_large.nemo}
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DATABASE_PATH=/app/data/ledger.db
     volumes:
-      - ./models:/app/models:ro
+      - ledger_data:/app/data
     restart: unless-stopped
+
+volumes:
+  ledger_data:

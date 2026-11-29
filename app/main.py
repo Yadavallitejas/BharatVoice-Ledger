@@ -1,82 +1,75 @@
 """FastAPI application entry point for BharatVoice Ledger."""
 
-import os
-import logging
-import math
-import sys
-import wave
-import ipaddress
-from functools import lru_cache
-from pathlib import Path
+from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, Request
+import math
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+
+from app import db
+from app.parser import INTENT_BALANCE_QUERY, parse_transcript
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
 
-def _multilingual_model_name(name: str) -> str:
-    """Map English-only Whisper variants to their multilingual counterparts."""
-    model_name = name.strip() or "small"
-    if model_name.lower().endswith(".en"):
-        # Whisper's .en variants are English-only. Keep user configuration
-        # usable, but select its multilingual counterpart instead.
-        model_name = model_name[:-3]
-    return model_name
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_db()
+    yield
 
-
-MODEL_NAME = _multilingual_model_name(os.getenv("WHISPER_MODEL", "small"))
-INDICCONFORMER_MODEL_NAME = "ai4bharat/indicconformer_stt_te_hybrid_ctc_rnnt_large"
-DEFAULT_INDICCONFORMER_CHECKPOINT = (
-    BASE_DIR.parent / "models" / "indicconformer_stt_te_hybrid_rnnt_large.nemo"
-)
-INDICCONFORMER_CHECKPOINT = Path(
-    os.getenv("INDICCONFORMER_CHECKPOINT", str(DEFAULT_INDICCONFORMER_CHECKPOINT))
-)
-# Earlier setup instructions mistakenly included `_ctc_` in the downloaded
-# checkpoint filename. Recognize that setting and use the real model-card name.
-if not INDICCONFORMER_CHECKPOINT.is_file() and INDICCONFORMER_CHECKPOINT.name == "indicconformer_stt_te_hybrid_ctc_rnnt_large.nemo":
-    legacy_dir = INDICCONFORMER_CHECKPOINT.parent
-    actual_name = "indicconformer_stt_te_hybrid_rnnt_large.nemo"
-    if (legacy_dir / actual_name).is_file():
-        INDICCONFORMER_CHECKPOINT = legacy_dir / actual_name
-ASR_COMPARE_ENABLED = os.getenv("ASR_COMPARE_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
-MAX_AUDIO_BYTES = 25 * 1024 * 1024
-SUPPORTED_AUDIO_SUFFIXES = {
-    "audio/webm": ".webm", "video/webm": ".webm", "audio/ogg": ".ogg",
-    "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/mpeg": ".mp3",
-    "audio/mp4": ".mp4", "audio/aac": ".aac", "audio/flac": ".flac",
-}
 
 app = FastAPI(
     title="BharatVoice Ledger",
-    description="Local voice-first shopkeeper ledger MVP.",
-    version="0.2.0",
+    description="Voice-first digital khata for small Indian kirana shopkeepers.",
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-logger = logging.getLogger("uvicorn.error")
 
 
-def _comparison_is_allowed(request: Request) -> bool:
-    """Allow developer comparison on loopback, or explicitly enable it remotely."""
-    if ASR_COMPARE_ENABLED:
-        return True
-    client_host = request.client.host if request.client else ""
-    try:
-        return ipaddress.ip_address(client_host).is_loopback
-    except ValueError:
-        return False
+class ParseRequest(BaseModel):
+    transcript: str = Field(..., min_length=1, max_length=500)
 
 
-@lru_cache(maxsize=1)
-def _get_model():
-    """Load the multilingual CPU model on the first transcription request."""
-    from faster_whisper import WhisperModel
+class TransactionCreateRequest(BaseModel):
+    customer_name: str = Field(..., min_length=2, max_length=80)
+    transaction_type: Literal["credit", "payment"]
+    amount: float
+    description: str = Field(default="", max_length=300)
+    request_id: str = Field(..., min_length=4, max_length=128)
 
-    return WhisperModel(MODEL_NAME, device="cpu", compute_type="int8")
+    @field_validator("customer_name")
+    @classmethod
+    def validate_customer_name(cls, value: str) -> str:
+        cleaned = " ".join(value.strip().split())
+        if len(cleaned) < 2:
+            raise ValueError("Customer name must be at least 2 characters.")
+        return cleaned
+
+    @field_validator("amount")
+    @classmethod
+    def validate_amount(cls, value: float) -> float:
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("Amount must be a positive number.")
+        if value > 10_000_000:
+            raise ValueError("Amount exceeds maximum supported limit (₹1,00,00,000).")
+        return round(float(value), 2)
+
+    @field_validator("request_id")
+    @classmethod
+    def validate_request_id(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 4:
+            raise ValueError("request_id must be at least 4 characters.")
+        return cleaned
 
 
 @app.get("/health")
@@ -87,264 +80,96 @@ def health_check() -> dict[str, str]:
 
 @app.get("/", include_in_schema=False)
 def home() -> FileResponse:
-    """Serve the BharatVoice Ledger home screen."""
+    """Serve the BharatVoice Ledger web application."""
     return FileResponse(STATIC_DIR / "index.html")
 
 
-@app.get("/dev/asr-compare", include_in_schema=False)
-def asr_compare_page(request: Request) -> FileResponse:
-    """Serve the developer-only side-by-side ASR comparison screen."""
-    if not _comparison_is_allowed(request):
-        raise HTTPException(status_code=404, detail="ASR comparison is available on localhost or when ASR_COMPARE_ENABLED=true.")
-    return FileResponse(STATIC_DIR / "asr-compare.html")
+@app.get("/api/summary")
+def api_summary() -> dict[str, object]:
+    """Return aggregate ledger totals from SQLite."""
+    return db.get_summary()
 
 
-async def _read_audio_upload(request: Request) -> tuple[bytes, str, str]:
-    media_type = request.headers.get("content-type", "").lower().split(";", 1)[0].strip()
-    suffix = SUPPORTED_AUDIO_SUFFIXES.get(media_type)
-    if not suffix:
-        raise HTTPException(
-            status_code=415,
-            detail={"code": "unsupported_format", "message": "Unsupported recording format. Use WebM, Ogg, WAV, MP3, MP4, AAC, or FLAC audio."},
-        )
-
-    chunks = bytearray()
-    async for chunk in request.stream():
-        chunks.extend(chunk)
-        if len(chunks) > MAX_AUDIO_BYTES:
-            raise HTTPException(
-                status_code=413,
-                detail={"code": "audio_too_large", "message": "Recording is too large. Keep audio under 25 MB."},
-            )
-    content = bytes(chunks)
-    if not content:
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "no_audio", "message": "No audio was received. Record a short clip or choose an audio file."},
-        )
-    return content, media_type, suffix
+@app.get("/api/customers")
+def api_customers(search: str = Query(default="", max_length=80)) -> dict[str, object]:
+    """Return customers with calculated balances and optional name search."""
+    return {"customers": db.list_customers(search=search)}
 
 
-@app.post("/api/transcribe")
-async def transcribe_audio(request: Request) -> dict[str, str]:
-    """Transcribe an uploaded audio recording with the local Whisper model."""
-    requested_language = request.query_params.get("language", "auto").lower()
-    if requested_language not in {"auto", "te"}:
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "unsupported_language", "message": "Choose automatic detection or Telugu."},
-        )
-    content, media_type, suffix = await _read_audio_upload(request)
-    # faster-whisper accepts file paths. Use a temporary file with an extension
-    # matching the browser's container so ffmpeg can identify it reliably.
-    import tempfile
-
-    temp_path: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp_audio:
-            temp_audio.write(content)
-            temp_path = temp_audio.name
-
-        try:
-            model = _get_model()
-        except ModuleNotFoundError as exc:
-            if exc.name == "faster_whisper":
-                raise HTTPException(
-                    status_code=503,
-                    detail={"code": "dependency_missing", "message": "Local speech recognition is not installed. From the project folder, run: .\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt, then restart the app."},
-                ) from exc
-            raise HTTPException(
-                status_code=503,
-                detail={"code": "model_download_failed", "message": "A speech recognition dependency is missing. Reinstall requirements with .\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt, then restart the app."},
-            ) from exc
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail={"code": "model_download_failed", "message": "The speech model could not be downloaded or loaded. Check your internet connection, then try again."},
-            ) from exc
-
-        try:
-            transcription_options = {"task": "transcribe", "beam_size": 1}
-            if requested_language == "te":
-                transcription_options["language"] = "te"
-            segments, info = model.transcribe(temp_path, **transcription_options)
-            transcript = " ".join(segment.text.strip() for segment in segments).strip()
-        except Exception as exc:
-            logger.exception("Local audio transcription failed (content_type=%s, bytes=%d)", media_type, len(content))
-            raise HTTPException(
-                status_code=422,
-                detail={"code": "transcription_failed", "message": "The server could not decode this recording. Check the server console for the underlying error, then try a 3–5 second recording or enter the transcript manually."},
-            ) from exc
-
-        return {"transcript": transcript, "language": info.language}
-    finally:
-        if temp_path and os.path.exists(temp_path):
-            os.unlink(temp_path)
-
-
-@lru_cache(maxsize=1)
-def _get_indicconformer_model():
-    """Restore the gated AI4Bharat checkpoint from a developer-provided local file."""
-    if not INDICCONFORMER_CHECKPOINT.is_file():
-        raise FileNotFoundError(
-            f"IndicConformer checkpoint not found at {INDICCONFORMER_CHECKPOINT}. "
-            "Download the .nemo file after accepting access on the official Hugging Face model page, "
-            "then set INDICCONFORMER_CHECKPOINT to its path."
-        )
-
-    import torch
-    import nemo.collections.asr as nemo_asr
-
-    model = nemo_asr.models.ASRModel.restore_from(
-        restore_path=str(INDICCONFORMER_CHECKPOINT),
-        map_location=torch.device("cpu"),
-    )
-    model.cur_decoder = "ctc"
-    model.freeze()
-    model.eval()
-    model.to(torch.device("cpu"))
-    return model
-
-
-def _convert_to_indicconformer_wav(input_path: str, output_path: str) -> dict[str, int | float]:
-    """Decode browser audio and write full-length 16 kHz mono PCM WAV for NeMo."""
-    import av
-    import numpy as np
-
-    with av.open(input_path, mode="r") as source:
-        if not source.streams.audio:
-            raise ValueError("The uploaded file contains no audio stream.")
-        stream = source.streams.audio[0]
-        input_rate = int(stream.codec_context.sample_rate or stream.rate or 0)
-        input_channels = int(stream.codec_context.channels or 1)
-        if input_rate <= 0:
-            raise ValueError("Could not determine the uploaded audio sample rate.")
-
-        output_resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
-        total_samples = 0
-        with wave.open(output_path, "wb") as output_wav:
-            output_wav.setnchannels(1)
-            output_wav.setsampwidth(2)
-            output_wav.setframerate(16000)
-
-            def write_frames(frames) -> None:
-                nonlocal total_samples
-                for converted in frames:
-                    pcm = converted.to_ndarray().tobytes()
-                    output_wav.writeframesraw(pcm)
-                    total_samples += len(pcm) // 2
-
-            for audio_frame in source.decode(stream):
-                write_frames(output_resampler.resample(audio_frame))
-            write_frames(output_resampler.resample(None))
-
-    with wave.open(output_path, "rb") as converted_wav:
-        pcm_samples = np.frombuffer(converted_wav.readframes(converted_wav.getnframes()), dtype="<i2")
-        if pcm_samples.size == 0:
-            raise ValueError("The uploaded file decoded to no audio samples.")
-        if sys.byteorder == "big":
-            pcm_samples = pcm_samples.byteswap()
-        peak = int(np.max(np.abs(pcm_samples.astype(np.int32))))
-        rms = float(np.sqrt(np.mean(np.square(pcm_samples.astype(np.float64)))))
-
-    return {
-        "input_sample_rate_hz": input_rate,
-        "input_channels": input_channels,
-        "output_sample_rate_hz": 16000,
-        "output_channels": 1,
-        "duration_seconds": round(total_samples / 16000, 3),
-        "peak_percent": round(100 * peak / 32768, 1),
-        "rms_percent": round(100 * rms / 32768, 1),
-    }
-
-
-def _result_error(model_name: str, exc: Exception) -> dict[str, str | None]:
-    logger.exception("ASR comparison model failed to load or transcribe: %s", model_name)
-    return {
-        "model": model_name,
-        "language": "—",
-        "transcript": "",
-        "error": f"{type(exc).__name__}: {exc}",
-    }
-
-
-@app.post("/api/asr/compare")
-async def compare_asr_models(request: Request) -> dict[str, object]:
-    """Run both local recognizers against the same uploaded audio bytes."""
-    if not _comparison_is_allowed(request):
-        raise HTTPException(status_code=404, detail="ASR comparison is available on localhost or when ASR_COMPARE_ENABLED=true.")
-
-    requested_language = request.query_params.get("language", "auto").lower()
-    if requested_language not in {"auto", "te", "en"}:
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "unsupported_language", "message": "Choose automatic detection, Telugu, or English."},
-        )
-    content, media_type, suffix = await _read_audio_upload(request)
-    import tempfile
-
-    input_path: str | None = None
-    wav_path: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as source_audio:
-            source_audio.write(content)
-            input_path = source_audio.name
-        wav_file = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-        wav_path = wav_file.name
-        wav_file.close()
-
-        pipeline_info: dict[str, int | float] | None = None
-        try:
-            pipeline_info = _convert_to_indicconformer_wav(input_path, wav_path)
-        except Exception as exc:
-            indic_result = _result_error(INDICCONFORMER_MODEL_NAME, exc)
-        else:
-            try:
-                indic_model = _get_indicconformer_model()
-                indic_model.cur_decoder = "ctc"
-                indic_output = indic_model.transcribe(
-                    [wav_path], batch_size=1, logprobs=False, language_id="te"
-                )
-                indic_text = indic_output[0] if indic_output else ""
-                if isinstance(indic_text, (tuple, list)):
-                    indic_text = indic_text[0] if indic_text else ""
-                if hasattr(indic_text, "text"):
-                    indic_text = indic_text.text
-                indic_result = {
-                    "model": INDICCONFORMER_MODEL_NAME,
-                    "language": "te (Telugu target; model does not detect language)",
-                    "transcript": str(indic_text).strip(),
-                    "error": "",
-                }
-            except Exception as exc:
-                indic_result = _result_error(INDICCONFORMER_MODEL_NAME, exc)
-
-        try:
-            whisper_model = _get_model()
-            whisper_options = {"task": "transcribe", "beam_size": 1}
-            if requested_language in {"te", "en"}:
-                whisper_options["language"] = requested_language
-            whisper_segments, whisper_info = whisper_model.transcribe(input_path, **whisper_options)
-            whisper_text = " ".join(segment.text.strip() for segment in whisper_segments).strip()
-            whisper_result = {
-                "model": MODEL_NAME,
-                "language": whisper_info.language,
-                "transcript": whisper_text,
-                "error": "",
-            }
-        except Exception as exc:
-            whisper_result = _result_error(MODEL_NAME, exc)
-
+@app.get("/api/customers/lookup")
+def api_customer_lookup(name: str = Query(..., min_length=1, max_length=80)) -> dict[str, object]:
+    """Read-only balance lookup by customer name. Never creates a customer."""
+    customer = db.find_customer_by_name(name)
+    if not customer:
         return {
-            "audio": {
-                "mime_type": media_type,
-                "bytes": len(content),
-                "indicconformer_conversion": pipeline_info,
-            },
-            "whisper": whisper_result,
-            "indicconformer": indic_result,
+            "found": False,
+            "customer_name": " ".join(name.strip().split()),
+            "customer": None,
+            "message": f"No ledger record found for {name.strip()}.",
         }
-    finally:
-        for temp_path in (input_path, wav_path):
-            if temp_path and os.path.exists(temp_path):
-                os.unlink(temp_path)
+    return {
+        "found": True,
+        "customer_name": customer["name"],
+        "customer": customer,
+        "message": f"{customer['name']} owes ₹{customer['balance']:.2f}.",
+    }
+
+
+@app.get("/api/customers/{customer_id}/ledger")
+def api_customer_ledger(customer_id: int) -> dict[str, object]:
+    """Return a customer's balance summary and full transaction history."""
+    ledger = db.get_customer_ledger(customer_id)
+    if not ledger:
+        raise HTTPException(status_code=404, detail="Customer not found.")
+    return ledger
+
+
+@app.get("/api/transactions")
+def api_transactions(
+    limit: int = Query(default=50, ge=1, le=200),
+    transaction_type: str = Query(default=""),
+    search: str = Query(default="", max_length=80),
+) -> dict[str, object]:
+    """Return saved transactions with optional type and search filters."""
+    if transaction_type and transaction_type not in {"credit", "payment"}:
+        raise HTTPException(status_code=422, detail="transaction_type must be 'credit' or 'payment'.")
+    return {
+        "transactions": db.list_transactions(
+            limit=limit,
+            transaction_type=transaction_type,
+            search=search,
+        )
+    }
+
+
+@app.post("/api/parse")
+def api_parse(payload: ParseRequest) -> dict[str, object]:
+    """Classify voice intent and parse fields deterministically without writing to SQLite."""
+    known_customers = db.list_customer_names()
+    parsed = parse_transcript(payload.transcript, known_customers=known_customers)
+    if parsed["intent"] == INTENT_BALANCE_QUERY and parsed["customer_name"]:
+        parsed["balance_result"] = db.find_customer_by_name(parsed["customer_name"])
+    return parsed
+
+
+@app.post("/api/transactions", status_code=status.HTTP_201_CREATED)
+def api_create_transaction(payload: TransactionCreateRequest) -> dict[str, object]:
+    """Save a user-confirmed transaction to SQLite with idempotency protection."""
+    try:
+        result = db.record_transaction(
+            customer_name=payload.customer_name,
+            transaction_type=payload.transaction_type,
+            amount=payload.amount,
+            description=payload.description,
+            request_id=payload.request_id,
+        )
+    except db.DuplicateRequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Duplicate submission blocked: this transaction was already saved.",
+        ) from exc
+
+    return {
+        **result,
+        "summary": db.get_summary(),
+    }

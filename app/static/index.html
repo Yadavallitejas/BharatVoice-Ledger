@@ -3,57 +3,407 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BharatVoice Ledger</title>
+  <title>BharatVoice Ledger — Digital Kirana Khata</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <main class="container">
-    <header class="header">
-      <div class="badge">Local MVP &bull; Free &amp; Offline-First</div>
-      <h1>BharatVoice Ledger</h1>
-      <p class="subtitle">
-        Voice-first shopkeeper khata for Telugu-English mixed transactions.
-      </p>
-    </header>
-
-    <section class="card" aria-labelledby="status-heading">
-      <div class="card-row">
+  <div class="app-shell">
+    <!-- Desktop Left Sidebar -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <span class="brand-mark" aria-hidden="true">₹</span>
         <div>
-          <h2 id="status-heading">System Status</h2>
-          <p id="health-text" class="muted">Checking backend connection...</p>
+          <span class="brand-name">BharatVoice</span>
+          <span class="brand-sub">Digital Khata</span>
         </div>
-        <span id="health-pill" class="pill pill-pending">Checking</span>
       </div>
-      <div class="actions">
-        <button id="refresh-health" type="button" class="btn-secondary">
-          Check /health
-        </button>
-      </div>
-    </section>
 
-    <section class="card" aria-labelledby="milestone-heading">
-      <h2 id="milestone-heading">Record a voice note</h2>
-      <p class="muted">Record a short note in Telugu, English, or another language. The first transcription downloads a small speech model and needs internet. After that download, audio is transcribed locally on this device's server.</p>
-      <label class="field-label" for="language">Speech language</label>
-      <select id="language" class="language-select">
-        <option value="auto">Detect automatically</option>
-        <option value="te">Telugu</option>
-      </select>
-      <p id="detected-language" class="muted" aria-live="polite">Detected language will appear after transcription.</p>
-      <div class="recording-controls">
-        <button id="record-button" type="button" class="btn-primary" aria-pressed="false">🎙 Start recording</button>
-        <span id="recording-state" class="pill pill-pending" role="status" aria-live="polite">Ready</span>
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-btn active" data-view="overview">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          </svg>
+          <span>Overview</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="voice">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            <line x1="12" y1="19" x2="12" y2="23"></line>
+            <line x1="8" y1="23" x2="16" y2="23"></line>
+          </svg>
+          <span>Voice Khata</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="customers">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Customers</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="transactions">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="8" y1="6" x2="21" y2="6"></line>
+            <line x1="8" y1="12" x2="21" y2="12"></line>
+            <line x1="8" y1="18" x2="21" y2="18"></line>
+            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+          </svg>
+          <span>Transactions</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="shop-label">Local Kirana Ledger</span>
+        <span class="shop-meta">SQLite Persistent Storage</span>
       </div>
-      <p id="recording-message" class="muted state-message">Your recording stays on this server and is processed with the local model.</p>
-      <label class="field-label" for="transcript">Transcript</label>
-      <textarea id="transcript" rows="5" placeholder="Your recognized words will appear here. You can edit them or type a transcript manually."></textarea>
-      <p class="muted fallback-note">If recording or transcription does not work, enter your transcript above. No account or API key is needed.</p>
-      <div class="example-box">
-        <span class="example-label">Example voice note:</span>
-        <code>"Ramesh ki account mein 500 rupees udhaar add cheyyi."</code>
-      </div>
-    </section>
-  </main>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-title-group">
+          <span class="mobile-brand-mark" aria-hidden="true">₹</span>
+          <div>
+            <h1 id="page-title">Overview</h1>
+            <p class="topbar-sub">BharatVoice Ledger &bull; Local Kirana Khata</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="health-pill" class="pill pill-pending">Checking...</span>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- Global Notification Banner -->
+        <div id="notification-banner" class="banner hidden" role="status" aria-live="polite">
+          <span id="notification-text"></span>
+          <button id="notification-close" type="button" class="banner-close" aria-label="Dismiss notification">&times;</button>
+        </div>
+
+        <!-- VIEW 1: OVERVIEW -->
+        <section id="view-overview" class="view-section" aria-label="Overview">
+          <div class="kpi-grid">
+            <article class="kpi-card kpi-accent">
+              <span class="kpi-label">Total Outstanding Credit</span>
+              <strong id="kpi-outstanding" class="kpi-value">₹0</strong>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Total Payments Received</span>
+              <strong id="kpi-payments" class="kpi-value">₹0</strong>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Total Customers</span>
+              <strong id="kpi-customers" class="kpi-value">0</strong>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Total Transactions</span>
+              <strong id="kpi-transactions" class="kpi-value">0</strong>
+            </article>
+          </div>
+
+          <div class="panel quick-cta-panel">
+            <div>
+              <h2>Record a Voice Entry or Check Balance</h2>
+              <p class="muted">Speak in Telugu-English or English, review parsed details, and confirm to save.</p>
+            </div>
+            <button id="overview-go-voice" type="button" class="btn btn-primary btn-lg">
+              Open Voice Khata
+            </button>
+          </div>
+
+          <div class="two-col">
+            <section class="panel" aria-labelledby="ov-outstanding-heading">
+              <div class="panel-header">
+                <h2 id="ov-outstanding-heading">Customers with Outstanding Balances</h2>
+                <button type="button" class="btn-link" data-jump="customers">View all</button>
+              </div>
+              <div id="overview-customers-list" class="stack-list">
+                <p class="empty-state">No outstanding balances yet.</p>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="ov-recent-heading">
+              <div class="panel-header">
+                <h2 id="ov-recent-heading">Recent Transactions</h2>
+                <button type="button" class="btn-link" data-jump="transactions">View all</button>
+              </div>
+              <div id="overview-recent-list" class="stack-list">
+                <p class="empty-state">No transactions recorded yet.</p>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- VIEW 2: VOICE KHATA -->
+        <section id="view-voice" class="view-section hidden" aria-label="Voice Khata">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Voice Khata Entry &amp; Balance Lookup</h2>
+                <p class="muted">Speak in Telugu-English or English, or enter text manually below.</p>
+              </div>
+              <div class="lang-picker">
+                <label for="speech-lang">Speech Language</label>
+                <select id="speech-lang">
+                  <option value="te-IN" selected>Telugu (India) — te-IN</option>
+                  <option value="en-IN">English (India) — en-IN</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mic-panel">
+              <button id="mic-btn" type="button" class="btn-mic" aria-pressed="false">
+                <svg class="mic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                </svg>
+                <span id="mic-btn-label">Tap to Speak</span>
+              </button>
+              <div class="mic-status-row">
+                <span id="voice-state-pill" class="pill pill-idle">Ready</span>
+                <span id="voice-status-text" class="muted">Press Tap to Speak and say a credit, payment, or balance question.</span>
+              </div>
+            </div>
+
+            <p class="notice">
+              <strong>Speech Service Notice:</strong> Browser speech recognition (<code>SpeechRecognition</code>)
+              depends on your browser's speech service and may require an active internet connection.
+              You can always type or edit the transcript manually. Nothing is saved until you click Confirm &amp; Save.
+            </p>
+
+            <div class="field-group">
+              <label for="transcript-input">Transcript (Editable)</label>
+              <textarea
+                id="transcript-input"
+                rows="2"
+                placeholder='Try: "రమేష్ అకౌంట్లో ₹500 యాడ్ చేయు." or "Ramesh account lo 500 add cheyyi."'
+              ></textarea>
+            </div>
+
+            <div class="action-row">
+              <button id="parse-btn" type="button" class="btn btn-primary">Parse Transcript</button>
+              <button id="clear-btn" type="button" class="btn btn-secondary">Clear</button>
+            </div>
+
+            <div class="sample-row">
+              <span class="sample-label">Sample commands:</span>
+              <button type="button" class="chip" data-phrase="రమేష్ అకౌంట్లో ₹500 యాడ్ చేయు.">రమేష్ +₹500 (Credit)</button>
+              <button type="button" class="chip" data-phrase="Ramesh account lo 500 add cheyyi.">Ramesh +₹500 (Credit)</button>
+              <button type="button" class="chip" data-phrase="రమేష్ ₹200 చెల్లించాడు.">రమేష్ ₹200 (Payment)</button>
+              <button type="button" class="chip" data-phrase="రమేష్ ఎంత బాకీ ఉన్నాడు?">రమేష్ ఎంత బాకీ? (Balance)</button>
+              <button type="button" class="chip" data-phrase="How much does Ramesh owe?">How much does Ramesh owe?</button>
+            </div>
+          </div>
+
+          <!-- Transaction Confirmation Card (ADD_CREDIT / RECORD_PAYMENT / UNKNOWN_OR_AMBIGUOUS) -->
+          <section id="confirm-card" class="panel panel-highlight hidden" aria-labelledby="confirm-heading">
+            <div class="panel-header">
+              <div>
+                <h2 id="confirm-heading">Confirm Transaction</h2>
+                <p id="confirm-subtitle" class="muted">Review extracted fields before saving to SQLite.</p>
+              </div>
+              <span id="confirm-badge" class="pill pill-pending">Needs Confirmation</span>
+            </div>
+
+            <div id="parse-warning" class="alert-warning hidden" role="alert"></div>
+            <div id="new-customer-hint" class="alert-info hidden"></div>
+
+            <form id="confirm-form" class="confirm-grid">
+              <div class="field-group">
+                <label for="confirm-customer">Customer Name</label>
+                <input id="confirm-customer" type="text" required minlength="2" placeholder="e.g. Ramesh or రమేష్" />
+              </div>
+
+              <div class="field-group">
+                <label for="confirm-amount">Amount (₹)</label>
+                <input id="confirm-amount" type="number" required min="0.01" step="0.01" placeholder="500" />
+              </div>
+
+              <div class="field-group">
+                <label for="confirm-type">Transaction Type</label>
+                <select id="confirm-type" required>
+                  <option value="">Select type...</option>
+                  <option value="credit">Credit (Udhaar / Added to balance)</option>
+                  <option value="payment">Payment (Received from customer)</option>
+                </select>
+              </div>
+
+              <div class="field-group field-full">
+                <label for="confirm-description">Notes / Spoken Phrase</label>
+                <input id="confirm-description" type="text" maxlength="300" />
+              </div>
+
+              <div class="action-row field-full">
+                <button id="confirm-save-btn" type="submit" class="btn btn-success btn-lg">Confirm &amp; Save</button>
+                <button id="cancel-confirm-btn" type="button" class="btn btn-secondary">Cancel</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- Read-Only Balance Enquiry Result Card (BALANCE_QUERY) -->
+          <section id="balance-query-card" class="panel panel-balance hidden" aria-labelledby="balance-query-heading">
+            <div class="panel-header">
+              <div>
+                <h2 id="balance-query-heading">Customer Balance Lookup (Read-Only)</h2>
+                <p id="balance-query-subtitle" class="muted">Calculated directly from confirmed SQLite transactions.</p>
+              </div>
+              <button id="speak-balance-btn" type="button" class="btn btn-secondary">Speak Again</button>
+            </div>
+
+            <p id="balance-query-text" class="balance-answer"></p>
+
+            <div id="balance-stats-grid" class="balance-metrics hidden">
+              <div class="metric-box">
+                <span class="metric-label">Outstanding</span>
+                <strong id="bq-outstanding" class="metric-value">₹0</strong>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Total Credit</span>
+                <strong id="bq-credit" class="metric-value">₹0</strong>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Total Payments</span>
+                <strong id="bq-payments" class="metric-value">₹0</strong>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Transactions</span>
+                <strong id="bq-count" class="metric-value">0</strong>
+              </div>
+            </div>
+
+            <div id="bq-recent-wrap" class="hidden">
+              <h3 class="sub-heading">Recent Transactions</h3>
+              <div id="bq-recent-list" class="stack-list"></div>
+            </div>
+          </section>
+        </section>
+
+        <!-- VIEW 3: CUSTOMERS -->
+        <section id="view-customers" class="view-section hidden" aria-label="Customers">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Customers</h2>
+                <p class="muted">Search your khata customers and view individual ledgers.</p>
+              </div>
+              <div class="filter-input-wrap">
+                <input id="customer-search-input" type="search" placeholder="Search customer name..." aria-label="Search customers" />
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Outstanding Balance</th>
+                    <th>Last Transaction</th>
+                    <th>Transactions</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="customers-table-body">
+                  <tr>
+                    <td colspan="5" class="empty-cell">No customers found.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="customers-mobile-cards" class="mobile-cards"></div>
+          </div>
+
+          <!-- Selected Customer Detail Panel -->
+          <section id="customer-detail-card" class="panel hidden" aria-labelledby="detail-heading">
+            <div class="panel-header">
+              <div>
+                <h2 id="detail-heading">Customer Ledger</h2>
+                <p id="detail-meta" class="muted"></p>
+              </div>
+              <button id="close-detail-btn" type="button" class="btn btn-secondary">Close</button>
+            </div>
+
+            <div class="balance-metrics">
+              <div class="metric-box">
+                <span class="metric-label">Outstanding</span>
+                <strong id="detail-outstanding" class="metric-value">₹0</strong>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Total Credit</span>
+                <strong id="detail-credit" class="metric-value">₹0</strong>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Total Payments</span>
+                <strong id="detail-payments" class="metric-value">₹0</strong>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Entries</span>
+                <strong id="detail-count" class="metric-value">0</strong>
+              </div>
+            </div>
+
+            <h3 class="sub-heading">Transaction History</h3>
+            <div id="detail-transactions" class="stack-list"></div>
+          </section>
+        </section>
+
+        <!-- VIEW 4: TRANSACTIONS -->
+        <section id="view-transactions" class="view-section hidden" aria-label="Transactions">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Transactions</h2>
+                <p class="muted">All confirmed credit and payment entries.</p>
+              </div>
+              <div class="filter-bar">
+                <select id="tx-type-filter" aria-label="Filter by transaction type">
+                  <option value="">All Types</option>
+                  <option value="credit">Credit Only</option>
+                  <option value="payment">Payments Only</option>
+                </select>
+                <input id="tx-search-input" type="search" placeholder="Search customer or note..." aria-label="Search transactions" />
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Date &amp; Time</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody id="transactions-table-body">
+                  <tr>
+                    <td colspan="5" class="empty-cell">No transactions recorded yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="transactions-mobile-cards" class="mobile-cards"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <button type="button" class="mobile-nav-btn active" data-view="overview">Overview</button>
+      <button type="button" class="mobile-nav-btn" data-view="voice">Voice Khata</button>
+      <button type="button" class="mobile-nav-btn" data-view="customers">Customers</button>
+      <button type="button" class="mobile-nav-btn" data-view="transactions">Transactions</button>
+    </nav>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>
