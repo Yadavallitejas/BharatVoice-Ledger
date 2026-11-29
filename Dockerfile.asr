@@ -1,0 +1,38 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_RETRIES=10 \
+    PIP_DEFAULT_TIMEOUT=120
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ffmpeg \
+    git \
+    libsndfile1 \
+    libsndfile1-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m pip install --upgrade pip \
+    && python -m pip install torch torchvision torchaudio \
+       --index-url https://download.pytorch.org/whl/cpu
+
+ARG NEMO_BRANCH=nemo-v2
+RUN git clone --depth 1 --branch "${NEMO_BRANCH}" \
+    https://github.com/AI4Bharat/NeMo.git /opt/AI4Bharat-NeMo
+
+RUN cd /opt/AI4Bharat-NeMo && bash reinstall.sh
+
+RUN python -m pip install "pytorch-lightning==2.6.1" "pyarrow==20.0.0" \
+    && python -c "import nemo.collections.asr"
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY app ./app
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

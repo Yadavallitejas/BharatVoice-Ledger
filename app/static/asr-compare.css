@@ -1,0 +1,13 @@
+.compare-container { max-width: 980px; }
+.compare-container .header a { display: inline-block; margin-top: 0.7rem; color: var(--accent); }
+.file-button { display: inline-flex; align-items: center; cursor: pointer; }
+#audio-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+#audio-player { width: 100%; margin-top: 1rem; }
+.compare-options { margin-top: 1rem; }
+.compare-button { margin-top: 1rem; }
+.comparison-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.comparison-results .card { margin-bottom: 0.5rem; }
+.model-detail { color: var(--muted); margin: 0.25rem 0; overflow-wrap: anywhere; }
+.error-detail { color: var(--err-text); background: var(--err-bg); border-radius: 7px; padding: 0.6rem; overflow-wrap: anywhere; }
+.disclaimer { margin-top: 0.6rem; font-size: 0.9rem; }
+@media (max-width: 700px) { .comparison-results { grid-template-columns: 1fr; } }

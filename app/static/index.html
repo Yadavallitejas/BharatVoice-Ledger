@@ -32,14 +32,24 @@
     </section>
 
     <section class="card" aria-labelledby="milestone-heading">
-      <h2 id="milestone-heading">Milestone 1 Ready</h2>
-      <p class="muted">
-        The FastAPI backend, static home screen, and health endpoint are running.
-        Voice recording, local transcription, and SQLite ledger will be added in
-        the next milestones.
-      </p>
+      <h2 id="milestone-heading">Record a voice note</h2>
+      <p class="muted">Record a short note in Telugu, English, or another language. The first transcription downloads a small speech model and needs internet. After that download, audio is transcribed locally on this device's server.</p>
+      <label class="field-label" for="language">Speech language</label>
+      <select id="language" class="language-select">
+        <option value="auto">Detect automatically</option>
+        <option value="te">Telugu</option>
+      </select>
+      <p id="detected-language" class="muted" aria-live="polite">Detected language will appear after transcription.</p>
+      <div class="recording-controls">
+        <button id="record-button" type="button" class="btn-primary" aria-pressed="false">🎙 Start recording</button>
+        <span id="recording-state" class="pill pill-pending" role="status" aria-live="polite">Ready</span>
+      </div>
+      <p id="recording-message" class="muted state-message">Your recording stays on this server and is processed with the local model.</p>
+      <label class="field-label" for="transcript">Transcript</label>
+      <textarea id="transcript" rows="5" placeholder="Your recognized words will appear here. You can edit them or type a transcript manually."></textarea>
+      <p class="muted fallback-note">If recording or transcription does not work, enter your transcript above. No account or API key is needed.</p>
       <div class="example-box">
-        <span class="example-label">Example command (coming soon):</span>
+        <span class="example-label">Example voice note:</span>
         <code>"Ramesh ki account mein 500 rupees udhaar add cheyyi."</code>
       </div>
     </section>
